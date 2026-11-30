@@ -1,17 +1,16 @@
 #include "raylib.h"
 #include "raymath.h"
 #include <stdio.h>
-#include <string.h>
 
 #define WINDOWWIDTH 800
 #define WINDOWHEIGHT 488
 #define START_OUTER_BOX_BUFFER 10
 
-#define MAX_BALLS 20
-#define MAX_LINES 30
+#define MAX_BALLS 1000
+#define MAX_LINES 40
 
 #define WORLD_FRICTION 0
-#define WORLD_GRAVITY 0
+#define WORLD_GRAVITY 90
 #define CORRECTION_BUFFER 0.1f
 
 #define DEFAULT_RESTESTUTION 0.9
@@ -33,8 +32,13 @@ typedef struct KineticCircle2D {
 
     float restitution;
 
+    Color color;
+
     bool selected;
 } KineticCircle2D;
+
+
+//========================Utility==========================
 
 Vector2 GetLineMidpoint(Wall2D line) {
     Vector2 mid = {(line.start.x + line.end.x) / 2, (line.start.y + line.end.y) / 2};
@@ -46,6 +50,16 @@ Vector2 GetLineNormal(Wall2D line) {
     Vector2 normal = { -dir.y, dir.x };
     return Vector2Normalize(normal);
 }
+
+Color RandomColor(int rangeMIN, int rangeMAX, bool randomAlpha) {
+    if (randomAlpha) {
+        return (Color) {GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX)};
+    } else {
+        return (Color) {GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX), 255};
+    }
+}
+
+//========================Physics==========================
 
 void UpdatePosition(KineticCircle2D *ball, float delta) {
     ball->pos.x = ball->pos.x + ball->vel.x * delta;
@@ -130,6 +144,9 @@ void BallCollision(KineticCircle2D *ball1, KineticCircle2D *ball2, float frictio
     Vector2 normal;
     normal.x = (ball1->pos.x - ball2->pos.x) / dist;
     normal.y = (ball1->pos.y - ball2->pos.y) / dist;
+    //In case directly on top of eachother
+    if (dist < 0.0001f) normal = (Vector2){ 1, 0 };
+    else normal = Vector2Scale(Vector2Subtract(ball1->pos, ball2->pos), 1.0f / dist);
 
     float relativeVn = Vector2DotProduct((Vector2) {ball1->vel.x - ball2->vel.x, ball1->vel.y - ball2->vel.y}, normal);
     float relativeTn = Vector2DotProduct((Vector2) {ball1->vel.x - ball2->vel.x, ball1->vel.y - ball2->vel.y}, (Vector2) {normal.y, -normal.x});
@@ -195,6 +212,9 @@ void OuterBoxCollision(Rectangle outerBox, KineticCircle2D *ball, float friction
 int main(void) {
     //=========================Initialize Variables=========================
     你好();
+    bool applyGravity = true;
+    bool timeFrozen = false;
+
     Rectangle outerBox;
     outerBox.x = START_OUTER_BOX_BUFFER;
     outerBox.y = START_OUTER_BOX_BUFFER;
@@ -209,8 +229,6 @@ int main(void) {
 
     Wall2D defaultLine = { {300, 400}, {250, 175} };
     printf("Wall init\n");
-    
-    KineticCircle2D defaultBall = { {WINDOWWIDTH / 2, WINDOWHEIGHT / 2}, {0, 0}, 10, DEFAULT_RESTESTUTION};
 
     KineticCircle2D balls[MAX_BALLS];
     int ballsSpawned = 0;
@@ -222,8 +240,6 @@ int main(void) {
 
     Vector2 mousePosition;
     printf("Main loop begin\n");
-
-    int alreadyCollided[MAX_BALLS];
 
     //=====================================Main Loop=====================================
     while (!WindowShouldClose()) {
@@ -252,8 +268,7 @@ int main(void) {
             //Spawn balls
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
                 if (ballsSpawned < MAX_BALLS) {
-                    balls[ballsSpawned] = defaultBall;
-                    balls[ballsSpawned].pos = mousePosition;
+                    balls[ballsSpawned] = (KineticCircle2D) { GetMousePosition(), {0, 0}, 5, DEFAULT_RESTESTUTION, RandomColor(64, 255, false)};
                     ballsSpawned++;
                     printf("Spawn ball %d\n", ballsSpawned);
                 }
@@ -283,13 +298,23 @@ int main(void) {
                 linesSpawned = 0;
             }
 
+            //Toggle Gravity
+            if (IsKeyPressed(KEY_G)) {
+                applyGravity = !applyGravity;
+            }
+
+            //Freeze Time
+            if (IsKeyPressed(KEY_F)) {
+                timeFrozen = !timeFrozen;
+            }
+
         //====================Rendering====================
         BeginDrawing();
 
             ClearBackground(BLACK);
 
             //Draw outer box
-            DrawRectangleRec(outerBox, SKYBLUE);
+            DrawRectangleRec(outerBox, DARKGRAY);
             DrawCircle(outerBox.x, outerBox.y, 5, BLUE);
             DrawCircle(outerBox.x + outerBox.width, outerBox.y, 5, BLUE);
             DrawCircle(outerBox.x + outerBox.width, outerBox.y + outerBox.height, 5, BLUE);
@@ -306,20 +331,29 @@ int main(void) {
             //Draw balls
             for (int i = 0; i < ballsSpawned; i++){
                 if (!balls[i].selected) {
-                    DrawCircle(balls[i].pos.x, balls[i].pos.y, balls[i].radius, (Color){255/ (i + 1), 255/ (i + 1), 255/ (i + 1), 255});
+                    DrawCircle(balls[i].pos.x, balls[i].pos.y, balls[i].radius, balls[i].color);
                 } else {
                     DrawCircle(balls[i].pos.x, balls[i].pos.y, balls[i].radius, RED);
                     DrawLineV(GetMousePosition(), balls[i].pos, RED);
                 }
             }
 
+            //Draw Text
             DrawFPS(0,0);
+            DrawText("By Dylan Ku", WINDOWWIDTH - 75, WINDOWHEIGHT - 20, 5, GREEN);
+            if (!applyGravity) {
+                DrawText("Gravity Off", 15, WINDOWHEIGHT - 25, 15, GREEN);
+            }
+            if (timeFrozen) {
+                DrawText("Time Frozen", 15, WINDOWHEIGHT - 40, 15, GREEN);
+            }
 
         EndDrawing();
 
         //=======================Apply physics========================
 
-        memset(alreadyCollided, -1, sizeof(alreadyCollided));
+        if (!timeFrozen) {
+
             for (int i = 0; i < ballsSpawned; i++) {
 
             //Ball Collision
@@ -336,10 +370,12 @@ int main(void) {
             OuterBoxCollision(outerBox, &balls[i], WORLD_FRICTION);
 
             UpdatePosition(&balls[i], deltatime);
-        
-            ApplyGravity(&balls[i], WORLD_GRAVITY, deltatime);
+            
+            if (applyGravity) {
+            ApplyGravity(&balls[i], WORLD_GRAVITY, deltatime);}
 
             }
+        }
     }
 
     CloseWindow();
