@@ -11,10 +11,10 @@
 #define MAX_LINES 30
 
 #define WORLD_FRICTION 0
-#define WORLD_GRAVITY 0//90
+#define WORLD_GRAVITY 0
 #define CORRECTION_BUFFER 0.1f
 
-#define DEFAULT_RESTESTUTION 0.8
+#define DEFAULT_RESTESTUTION 0.9
 
 void 你好() {
     printf("你好\n");
@@ -122,37 +122,37 @@ void WallCollision(Wall2D line, KineticCircle2D *ball, float friction) {
 }
 
 void BallCollision(KineticCircle2D *ball1, KineticCircle2D *ball2, float friction) {
-    float dist = Vector2Distance(ball1->pos, ball2->pos);
+   //float dist = Vector2Distance(ball1->pos, ball2->pos);
+    float dist = Vector2Length((Vector2) {ball1->pos.x - ball2->pos.x, ball1->pos.y - ball2->pos.y});
 
     if (dist > (ball1->radius + ball2->radius)) { return; }
-    printf("Collision: %p -> %p\n", ball1, ball2);
 
     Vector2 normal;
     normal.x = (ball1->pos.x - ball2->pos.x) / dist;
     normal.y = (ball1->pos.y - ball2->pos.y) / dist;
 
-    //Eliminate Overlap
-    float overlap = dist - ball1->radius - ball2->radius;
-    if (overlap >= CORRECTION_BUFFER) {
-        ball1->pos = Vector2Add(ball1->pos, Vector2Scale(normal, -overlap));
-        ball2->pos = Vector2Add(ball2->pos, Vector2Scale(normal, overlap));
-    }
-
-    float vn = Vector2DotProduct(ball1->vel, normal);
-    Vector2 temp = {normal.y, -normal.x};
-    float vt = Vector2DotProduct(ball1->vel, temp);
+    float relativeVn = Vector2DotProduct((Vector2) {ball1->vel.x - ball2->vel.x, ball1->vel.y - ball2->vel.y}, normal);
+    float relativeTn = Vector2DotProduct((Vector2) {ball1->vel.x - ball2->vel.x, ball1->vel.y - ball2->vel.y}, (Vector2) {normal.y, -normal.x});
 
     //Sliding force
     Vector2 force;
-    force.x = vt/2 * normal.y * friction;
-    force.y = vt/2 * -normal.x * friction;
+    force.x = relativeTn/2 * normal.y * friction;
+    force.y = relativeTn/2 * -normal.x * friction;
 
     //Elastic + Inelastic Collision
-    force.x += vn/2 * normal.x * (1 + (ball1->restitution + ball2->restitution)/2);
-    force.y += vn/2 * normal.y * (1 + (ball1->restitution + ball2->restitution)/2);
+    force.x += relativeVn/2 * normal.x * (1 + ball1->restitution);
+    force.y += relativeVn/2 * normal.y * (1 + ball1->restitution);
 
     ball1->vel = Vector2Subtract(ball1->vel, force);
     ball2->vel = Vector2Add(ball2->vel, force);
+
+    //Eliminate Overlap
+    float overlap = ball1->radius + ball2->radius - dist;
+    if (overlap < relativeVn) {
+        return;
+    }
+    ball1->pos = Vector2Subtract(ball1->pos, Vector2Scale(Vector2Negate(normal), overlap * 0.5f));
+    ball2->pos = Vector2Add(ball2->pos, Vector2Scale(Vector2Negate(normal), overlap * 0.5f));
 
     return;
 }
@@ -233,13 +233,13 @@ int main(void) {
         //=================Input=================
             // Move balls
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                for (int i = 0; i <= ballsSpawned; i++) {
+                for (int i = 0; i < ballsSpawned; i++) {
                     if (!balls[i].selected && Vector2Distance(balls[i].pos, mousePosition) <= balls[i].radius){
                     balls[i].selected = true;
                 }
                 }
             } else if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-                for (int i = 0; i <= ballsSpawned; i++) {
+                for (int i = 0; i < ballsSpawned; i++) {
 
                     if (balls[i].selected) {
                         balls[i].selected = false;
@@ -251,9 +251,9 @@ int main(void) {
 
             //Spawn balls
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
-                if (ballsSpawned < MAX_BALLS - 1) {
-                    balls[ballsSpawned + 1] = defaultBall;
-                    balls[ballsSpawned + 1].pos = mousePosition;
+                if (ballsSpawned < MAX_BALLS) {
+                    balls[ballsSpawned] = defaultBall;
+                    balls[ballsSpawned].pos = mousePosition;
                     ballsSpawned++;
                     printf("Spawn ball %d\n", ballsSpawned);
                 }
@@ -269,9 +269,9 @@ int main(void) {
             }
             if (IsKeyReleased(KEY_SPACE)) {
                 if (spawningLine) {
-                    lines[linesSpawned + 1] = defaultLine;
-                    lines[linesSpawned + 1].start = newLineStart;
-                    lines[linesSpawned + 1].end = mousePosition;
+                    lines[linesSpawned] = defaultLine;
+                    lines[linesSpawned].start = newLineStart;
+                    lines[linesSpawned].end = mousePosition;
                     linesSpawned++;
                     spawningLine = false;
                 }
@@ -296,7 +296,7 @@ int main(void) {
             DrawCircle(outerBox.x, outerBox.y + outerBox.height, 5, BLUE);
             
             //Draw lines
-            for (int i = 0; i <= linesSpawned; i++) {
+            for (int i = 0; i < linesSpawned; i++) {
                 DrawLineV(lines[i].start, lines[i].end, WHITE);
             }
             if (spawningLine) {
@@ -304,7 +304,7 @@ int main(void) {
             }
 
             //Draw balls
-            for (int i = 0; i <= ballsSpawned; i++){
+            for (int i = 0; i < ballsSpawned; i++){
                 if (!balls[i].selected) {
                     DrawCircle(balls[i].pos.x, balls[i].pos.y, balls[i].radius, (Color){255/ (i + 1), 255/ (i + 1), 255/ (i + 1), 255});
                 } else {
@@ -320,21 +320,20 @@ int main(void) {
         //=======================Apply physics========================
 
         memset(alreadyCollided, -1, sizeof(alreadyCollided));
-            for (int i = 0; i <= ballsSpawned; i++) {
+            for (int i = 0; i < ballsSpawned; i++) {
 
-            OuterBoxCollision(outerBox, &balls[i], WORLD_FRICTION);
+            //Ball Collision
+            for (int j = 0; j < ballsSpawned; j++) {
+                if (&balls[i] == &balls[j]) { continue; }
+                BallCollision(&balls[i], &balls[j], WORLD_FRICTION);  
+            }
 
             //Line Collision
-            for (int j = 0; j <= linesSpawned; j++) {
+            for (int j = 0; j < linesSpawned; j++) {
                 WallCollision(lines[j], &balls[i], WORLD_FRICTION);
             }
 
-            //Ball Collision
-            for (int j = 0; j <= ballsSpawned - 1; j++) {
-                if (&balls[i] == &balls[j]) { continue; }
-                BallCollision(&balls[i], &balls[j], WORLD_FRICTION);
-                
-            }
+            OuterBoxCollision(outerBox, &balls[i], WORLD_FRICTION);
 
             UpdatePosition(&balls[i], deltatime);
         
