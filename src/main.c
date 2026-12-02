@@ -2,22 +2,37 @@
 #include "raymath.h"
 #include <stdio.h>
 
-#define WINDOWWIDTH 800
-#define WINDOWHEIGHT 488
+#define WINDOWWIDTH 1280
+#define WINDOWHEIGHT 720
 #define START_OUTER_BOX_BUFFER 10
 
-#define MAX_BALLS 1000
+#define MAX_BALLS 500
 #define MAX_LINES 40
+
+#define MAX_MOUSE_RADIUS 150
+#define MIN_MOUSE_RADIUS 10
+#define ATTRACT_STRENGTH 0.5
+#define FOUNTAIN_DELAY 0.05
 
 #define WORLD_FRICTION 0
 #define WORLD_GRAVITY 90
 #define CORRECTION_BUFFER 0.1f
 
 #define DEFAULT_RESTESTUTION 0.9
+#define DEFAULT_RADIUS 8
 
 void 你好() {
     printf("你好\n");
 }
+
+//=======Enums=======
+enum MouseModes {
+    SINGLE_SELECT,
+    CIRCLE_SELECT,
+    MOUSE_ATRRACT,
+    IAN_MODE, //Mouse Repel
+    FOUNTAIN
+};
 
 //================Struct Definitions================
 typedef struct Wall2D {
@@ -57,6 +72,23 @@ Color RandomColor(int rangeMIN, int rangeMAX, bool randomAlpha) {
     } else {
         return (Color) {GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX), GetRandomValue(rangeMIN, rangeMAX), 255};
     }
+}
+
+int GetModeKey(int currentMode) {
+    int key = GetKeyPressed();
+    while (key > 0) {
+        
+        switch (key) {
+            case KEY_ONE:   return SINGLE_SELECT;
+            case KEY_TWO:   return CIRCLE_SELECT;
+            case KEY_THREE: return MOUSE_ATRRACT;
+            case KEY_FOUR:  return IAN_MODE;
+            case KEY_FIVE:  return FOUNTAIN;
+        }
+    
+        key = GetKeyPressed(); // Pop the next key in the queue
+    }
+    return currentMode;
 }
 
 //========================Physics==========================
@@ -212,6 +244,10 @@ void OuterBoxCollision(Rectangle outerBox, KineticCircle2D *ball, float friction
 int main(void) {
     //=========================Initialize Variables=========================
     你好();
+    int inputMode = SINGLE_SELECT;
+    float mouseRadius = 30;
+    float spawnTimer = 0;
+
     bool applyGravity = true;
     bool timeFrozen = false;
 
@@ -247,28 +283,82 @@ int main(void) {
         mousePosition = GetMousePosition();
 
         //=================Input=================
+
+            inputMode = GetModeKey(inputMode);
+
+            switch (inputMode) {
+
+            case SINGLE_SELECT://------------------------------------------------------------------------------
+
             // Move balls
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 for (int i = 0; i < ballsSpawned; i++) {
                     if (!balls[i].selected && Vector2Distance(balls[i].pos, mousePosition) <= balls[i].radius){
                     balls[i].selected = true;
-                }
+                    }
                 }
             } else if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
                 for (int i = 0; i < ballsSpawned; i++) {
-
                     if (balls[i].selected) {
                         balls[i].selected = false;
                         balls[i].vel = Vector2Add(Vector2Subtract(mousePosition, balls[i].pos), balls[i].vel);
                     }
                 }
-                
             }
+            break;
+            case CIRCLE_SELECT://------------------------------------------------------------------------------
+
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                for (int i = 0; i < ballsSpawned; i++) {
+                    if (!balls[i].selected && Vector2Distance(balls[i].pos, mousePosition) <= balls[i].radius + mouseRadius){
+                    balls[i].selected = true;
+                    }
+                }
+            } else if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+                for (int i = 0; i < ballsSpawned; i++) {
+                    if (balls[i].selected) {
+                        balls[i].selected = false;
+                        balls[i].vel = Vector2Add(Vector2Subtract(mousePosition, balls[i].pos), balls[i].vel);
+                    }
+                }
+            }
+            break;
+            case MOUSE_ATRRACT://------------------------------------------------------------------------------
+
+            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                for (int i = 0; i < ballsSpawned; i++) {
+                    balls[i].vel = Vector2Add(Vector2Scale(Vector2Normalize(Vector2Subtract(mousePosition, balls[i].pos)), (mouseRadius * ATTRACT_STRENGTH) / Vector2Distance(mousePosition, balls[i].pos)), balls[i].vel);
+                }
+            }
+            break;
+            case IAN_MODE://-----------------------------------------------------------------------------------
+
+            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                for (int i = 0; i < ballsSpawned; i++) {
+                    balls[i].vel = Vector2Add(Vector2Scale(Vector2Normalize(Vector2Subtract(mousePosition, balls[i].pos)), mouseRadius * -ATTRACT_STRENGTH / Vector2Distance(mousePosition, balls[i].pos)), balls[i].vel);
+                }
+            }
+            break;
+            case FOUNTAIN://-----------------------------------------------------------------------------------
+
+            spawnTimer += deltatime;
+
+            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && spawnTimer >= FOUNTAIN_DELAY) {
+                if (ballsSpawned < MAX_BALLS) {
+                    balls[ballsSpawned] = (KineticCircle2D) { GetMousePosition(), {0, 0}, DEFAULT_RADIUS, DEFAULT_RESTESTUTION, RandomColor(64, 255, false)};
+                    ballsSpawned++;
+                }
+                spawnTimer = 0;
+            }
+
+            } 
+            //End Of Switch
+
 
             //Spawn balls
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
                 if (ballsSpawned < MAX_BALLS) {
-                    balls[ballsSpawned] = (KineticCircle2D) { GetMousePosition(), {0, 0}, 5, DEFAULT_RESTESTUTION, RandomColor(64, 255, false)};
+                    balls[ballsSpawned] = (KineticCircle2D) { GetMousePosition(), {0, 0}, DEFAULT_RADIUS, DEFAULT_RESTESTUTION, RandomColor(64, 255, false)};
                     ballsSpawned++;
                     printf("Spawn ball %d\n", ballsSpawned);
                 }
@@ -298,6 +388,16 @@ int main(void) {
                 linesSpawned = 0;
             }
 
+            //Despawn Lines
+            if (IsKeyPressed(KEY_X)) {
+                linesSpawned = 0;
+            }
+
+            //Despawn Balls
+            if (IsKeyPressed(KEY_Z)) {
+                ballsSpawned = 0;
+            }
+
             //Toggle Gravity
             if (IsKeyPressed(KEY_G)) {
                 applyGravity = !applyGravity;
@@ -306,6 +406,14 @@ int main(void) {
             //Freeze Time
             if (IsKeyPressed(KEY_F)) {
                 timeFrozen = !timeFrozen;
+            }
+
+            //Change Radius
+            if (IsKeyPressed(KEY_UP)) {
+                if (mouseRadius + 10 < MAX_MOUSE_RADIUS) mouseRadius += 10;
+            }
+            if (IsKeyPressed(KEY_DOWN)) {
+                if (mouseRadius - 10 > MIN_MOUSE_RADIUS) mouseRadius -= 10;
             }
 
         //====================Rendering====================
@@ -339,13 +447,40 @@ int main(void) {
             }
 
             //Draw Text
-            DrawFPS(0,0);
+            DrawFPS(WINDOWWIDTH - 100, 0);
             DrawText("By Dylan Ku", WINDOWWIDTH - 75, WINDOWHEIGHT - 20, 5, GREEN);
+
             if (!applyGravity) {
                 DrawText("Gravity Off", 15, WINDOWHEIGHT - 25, 15, GREEN);
             }
             if (timeFrozen) {
                 DrawText("Time Frozen", 15, WINDOWHEIGHT - 40, 15, GREEN);
+            }
+
+            switch (inputMode) {
+                case SINGLE_SELECT:
+                    DrawText("Mode (1): Single Select", 15, 10, 20, GREEN);
+                    DrawText("Single", mousePosition.x - 30, mousePosition.y - 10, 5, WHITE);
+                    break;
+                case CIRCLE_SELECT:
+                    DrawCircleV(mousePosition, mouseRadius, (Color) {255,255,255,64});
+                    DrawText("Select", mousePosition.x - mouseRadius, mousePosition.y - mouseRadius, 5, WHITE);
+                    DrawText("Mode (2): Circle Select", 15, 10, 20, GREEN);
+                    break;
+                case MOUSE_ATRRACT:
+                    DrawCircleV(mousePosition, mouseRadius, (Color) {128,128,255,64});
+                    DrawText("Attract", mousePosition.x - mouseRadius, mousePosition.y - mouseRadius, 5, WHITE);
+                    DrawText("Mode (3): Mouse Attract", 15, 10, 20, GREEN);
+                    break;
+                case IAN_MODE:
+                    DrawCircleV(mousePosition, mouseRadius, (Color) {255,128,128,64});
+                    DrawText("Repel", mousePosition.x - mouseRadius, mousePosition.y - mouseRadius, 5, WHITE);
+                    DrawText("Mode (4): Mouse Repel", 15, 10, 20, GREEN);
+                    break;
+                case FOUNTAIN:
+                    DrawText("Mode (5): Fountain Spawn", 15, 10, 20, GREEN);
+                    DrawText("Fountain", mousePosition.x - 40, mousePosition.y - 10, 5, WHITE);
+                    break;
             }
 
         EndDrawing();
