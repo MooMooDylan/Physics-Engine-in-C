@@ -1,6 +1,26 @@
 This Project is a simple physics engine written in C using the raylib framework.
+by Dylan Ku
 
-I am using Zanzlanz's video "Coding a Physics Engine from Scratch!" on YouTube as a sort of guide and am adapting it in C.
+Instructions:
+Build the C file and run the executable (I programmed the project on MacOS but I dont think that'll effect much)
+
+------Controls------
+Basic:
+    G - Toggle Gravity
+    F - Freeze Time
+    C - Clear All
+    X - Clear Lined
+    Z - Clear Balls
+Mouse Modes:
+    1    - Single Select
+    2    - Circle Select
+    3    - Attract Mode
+    4    - Repel Mode
+    5    - Fountain Spawn
+    Up   - Increase radius
+    Down - Decrease Radisu
+
+I started by using Zanzlanz's video "Coding a Physics Engine from Scratch!" on YouTube as a sort of guide fo this program at the start. I've used other various recourses as well like reddit, stackoverflow and claude.
 
 AI disclosure:
 Most of this code base is written by hand, however for some issues I have used claude to help figure out bugs, explaining code, and figuring out technical issues.

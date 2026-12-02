@@ -12,6 +12,7 @@
 #define MAX_MOUSE_RADIUS 150
 #define MIN_MOUSE_RADIUS 10
 #define ATTRACT_STRENGTH 0.5
+#define MAX_RANGE 2
 #define FOUNTAIN_DELAY 0.05
 
 #define WORLD_FRICTION 0
@@ -244,6 +245,8 @@ void OuterBoxCollision(Rectangle outerBox, KineticCircle2D *ball, float friction
 int main(void) {
     //=========================Initialize Variables=========================
     你好();
+    Image 猫 = LoadImage("assets/cat.png");
+
     int inputMode = SINGLE_SELECT;
     float mouseRadius = 30;
     float spawnTimer = 0;
@@ -327,6 +330,7 @@ int main(void) {
 
             if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
                 for (int i = 0; i < ballsSpawned; i++) {
+                    if (Vector2Distance(mousePosition, balls[i].pos) > mouseRadius * MAX_RANGE) continue;
                     balls[i].vel = Vector2Add(Vector2Scale(Vector2Normalize(Vector2Subtract(mousePosition, balls[i].pos)), (mouseRadius * ATTRACT_STRENGTH) / Vector2Distance(mousePosition, balls[i].pos)), balls[i].vel);
                 }
             }
@@ -335,6 +339,7 @@ int main(void) {
 
             if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
                 for (int i = 0; i < ballsSpawned; i++) {
+                    if (Vector2Distance(mousePosition, balls[i].pos) > mouseRadius * MAX_RANGE) continue;
                     balls[i].vel = Vector2Add(Vector2Scale(Vector2Normalize(Vector2Subtract(mousePosition, balls[i].pos)), mouseRadius * -ATTRACT_STRENGTH / Vector2Distance(mousePosition, balls[i].pos)), balls[i].vel);
                 }
             }
@@ -358,7 +363,7 @@ int main(void) {
             //Spawn balls
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
                 if (ballsSpawned < MAX_BALLS) {
-                    balls[ballsSpawned] = (KineticCircle2D) { GetMousePosition(), {0, 0}, DEFAULT_RADIUS, DEFAULT_RESTESTUTION, RandomColor(64, 255, false)};
+                    balls[ballsSpawned] = (KineticCircle2D) { GetMousePosition(), {0, 0}, DEFAULT_RADIUS, DEFAULT_RESTESTUTION, RandomColor(128, 255, false)};
                     ballsSpawned++;
                     printf("Spawn ball %d\n", ballsSpawned);
                 }
@@ -444,6 +449,12 @@ int main(void) {
                     DrawCircle(balls[i].pos.x, balls[i].pos.y, balls[i].radius, RED);
                     DrawLineV(GetMousePosition(), balls[i].pos, RED);
                 }
+
+                //Yikes
+                if (timeFrozen || IsKeyDown(KEY_D)) DrawLineV(balls[i].pos, 
+                    Vector2Add(balls[i].pos, 
+                        Vector2Scale(Vector2Normalize(balls[i].vel), Vector2Length(balls[i].vel) / 10)), GREEN);
+
             }
 
             //Draw Text
